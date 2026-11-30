@@ -84,8 +84,15 @@ def _inverter_schema(d: dict[str, Any]) -> vol.Schema:
     arrive with the plan. Those keys still live in the subentry — written by the integration as the
     service sends them, and carried over by a reconfigure — which is also what a site that predates
     the service owning them keeps working on.
+
+    The token is a password: it is masked while typing, and masked again when a reconfigure pre-fills
+    it, since it is the one secret this side holds.
     """
-    return vol.Schema({vol.Required(CONF_TOKEN, default=d.get(CONF_TOKEN, "")): str})
+    return vol.Schema({
+        vol.Required(CONF_TOKEN, default=d.get(CONF_TOKEN, "")): selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+        ),
+    })
 
 
 async def _validate(hass: HomeAssistant, url: str, conf: dict[str, Any]) -> tuple[str | None, dict[str, Any]]:
