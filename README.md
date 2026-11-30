@@ -57,7 +57,10 @@ than that.
 
 For a **Deye** hybrid inverter the integration writes the plan straight into the inverter's six
 time-of-use programs, so the inverter keeps working on its own even if Home Assistant restarts.
-Without a Deye, the plan is only shown as sensors and you can automate with it yourself.
+The last plan is kept on disk: a restart while the service cannot be reached restores it instead of
+replacing the programs with values nobody chose, and until a plan has been received once, nothing
+is written to the inverter at all. Without a Deye, the plan is only shown as sensors and you can
+automate with it yourself.
 
 ## What the water heaters do
 

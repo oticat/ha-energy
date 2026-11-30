@@ -477,6 +477,18 @@ class EnergyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._version = str((await async_get_integration(self.hass, DOMAIN)).version)
         stored = await self._store.async_load() or {}
         self.applied = stored.get("config") if isinstance(stored.get("config"), dict) else None
+        # The last plan travels with it. The service may be unreachable for the whole restart — a
+        # power cut that took the router with it — and the plan it produced is still the one the
+        # inverter is running, so it is restored here instead of starting from a made-up fallback.
+        plan = stored.get("plan")
+        if (
+            isinstance(plan, dict)
+            and isinstance(plan.get("hours"), list)
+            and isinstance(plan.get("segments"), list)
+            and isinstance(plan.get("horizon_end"), str)
+            and isinstance(plan.get("site"), dict)
+        ):
+            self.plan = plan
         self._prune_applied()
         self._apply_config()
 
@@ -493,9 +505,27 @@ class EnergyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self.heater.async_setup()
             self.config_entry.async_on_unload(self.heater.async_stop)
 
+    # What the view and the sensors read from the plan, kept across a restart.
+    _PLAN_STORE_KEYS = (
+        "hours", "segments", "site", "horizon_end", "generated_at", "sources",
+        "cost_eur", "baseline_eur", "savings_eur",
+    )
+
+    def _plan_for_store(self) -> dict[str, Any] | None:
+        if not isinstance(self.plan, dict):
+            return None
+        return {key: self.plan.get(key) for key in self._PLAN_STORE_KEYS if key in self.plan}
+
+    async def _persist(self) -> None:
+        """Keep what this side is running, so a restart resumes where it was."""
+        await self._store.async_save({"config": self.applied, "plan": self._plan_for_store()})
+
     @callback
     def _write_inverter(self) -> None:
-        if self.writer and self.data:
+        # Only a plan the service produced may be written. The fallback view is for the sensors
+        # while there is no plan at all (a first start with the service unreachable), and writing
+        # it would replace the programs the inverter is already running with values nobody chose.
+        if self.writer and self.data and self.plan is not None:
             self.config_entry.async_create_background_task(
                 self.hass, self.writer.async_apply(self.data["segments"]), f"oticat_energy_inverter_{self.subentry.subentry_id}"
             )
@@ -664,6 +694,7 @@ class EnergyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.plan = answer
                 self.error = None if "zone" in where else f"{conf.get(CONF_ZONE) or DEFAULT_ZONE} not found, using Home Assistant's location"
             await self._take_config(answer.get("config"))
+            await self._persist()
             # The service asks until it has one; once it stops, the copy that just went out was
             # good enough and there is no reason to keep sending it.
             if answer.get("want_catalogue"):
@@ -703,7 +734,6 @@ class EnergyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.apply_error = str(err)
                 _LOGGER.warning("Applying the site configuration failed: %s", err)
                 return
-            await self._store.async_save({"config": config})
             return
         # The entities are checked even when nothing has changed: reconfiguring the inverter in
         # Home Assistant, or a hand edit, can drop what we wrote into the subentry, and the site
