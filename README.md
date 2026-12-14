@@ -98,9 +98,13 @@ which errs towards *not* topping up.
 ### Marketplace (Home Assistant 2026.11 and newer)
 
 1. Go to **Settings** > **Marketplace** and accept the community-content warning.
-2. In the upper-right corner, select **Add from link**. Connect your GitHub account if asked, then
-   add `https://github.com/oticat/ha-energy` with type **Integration**.
-3. Install **Oticat Energy** and restart Home Assistant if it asks you to.
+2. Search for **Oticat Energy** and install it. Oticat Energy is in the Marketplace catalog, so
+   there is no link to add.
+3. Restart Home Assistant if it asks you to.
+
+If it does not come up — an older Marketplace that has not refreshed its catalog yet — select
+**Add from link** in the upper-right corner, connect your GitHub account if asked, and add
+`https://github.com/oticat/ha-energy` with type **Integration**.
 
 ### HACS (Home Assistant 2026.10 and older)
 
